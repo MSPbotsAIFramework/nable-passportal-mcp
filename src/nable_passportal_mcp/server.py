@@ -118,6 +118,8 @@ def create_mcp_server(settings: Settings) -> FastMCP:
     mcp = FastMCP(
         name="nable-passportal-mcp",
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+        stateless_http=True,
+        json_response=True,
     )
 
     async def client_factory() -> PassportalClient | None:
