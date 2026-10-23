@@ -74,18 +74,18 @@ Links: [connect.mspbots.ai](https://connect.mspbots.ai) · [mspbots.ai](https://
 
 ---
 
-## 服务介绍
+## Service overview
 
-- **Stateless** — 不保存任何用户状态或会话数据，请求之间完全隔离；仅在进程内缓存派生出的短期 access token（见下文"认证"）。
-- **Concurrent-safe** — 每请求的凭据与实例 base URL 通过 Python `contextvars` 隔离，并发请求之间绝不串号。
-- **多租户** — 每个请求自带 Passportal Access Key / Secret Access Key 与客户实例 base URL（gateway 模式），单个服务实例即可服务多个 Passportal 客户。
-- **认证** — Passportal 用的是 OAuth2 client-credentials、HMAC 签名的授权方式：本服务用长期的 Access Key / Secret Access Key 对，自己向 Passportal 换取短期（约 55 分钟）access token 并按租户缓存，调用方无需关心 HMAC 计算或 token 续期。凭据通过 `x-passportal-access-key` / `x-passportal-secret-key` 两个 Header 传入，`x-passportal-base-url` 传入客户实例地址。
+- **Stateless** — No user state or session data is stored; requests are fully isolated from each other. Only the derived short-lived access token is cached in-process (see "Authentication" below).
+- **Concurrent-safe** — Per-request credentials and the instance base URL are isolated through Python `contextvars`, so concurrent requests never get mixed up.
+- **Multi-tenant** — Each request carries its own Passportal Access Key / Secret Access Key and the customer instance base URL (gateway mode), so a single service instance can serve multiple Passportal customers.
+- **Authentication** — Passportal uses an OAuth2 client-credentials, HMAC-signed authorization scheme: this service uses the long-lived Access Key / Secret Access Key pair to obtain a short-lived (about 55 minutes) access token from Passportal and caches it per tenant, so callers do not need to deal with HMAC computation or token renewal. Credentials are passed in the `x-passportal-access-key` / `x-passportal-secret-key` headers, and the customer instance address in `x-passportal-base-url`.
 
-上游 API 参考：
-- API 概览：https://documentation.n-able.com/passportal/userguide/Content/api/api_information.htm
-- List Documents：https://documentation.n-able.com/passportal/userguide/Content/api/api_list_documents.htm
-- 授权流程：https://documentation.n-able.com/passportal/userguide/Content/api/api_authorization.htm
-- HMAC Token 生成：https://documentation.n-able.com/passportal/userguide/Content/api/api_create_hmac.htm
+Upstream API references:
+- API overview: https://documentation.n-able.com/passportal/userguide/Content/api/api_information.htm
+- List Documents: https://documentation.n-able.com/passportal/userguide/Content/api/api_list_documents.htm
+- Authorization flow: https://documentation.n-able.com/passportal/userguide/Content/api/api_authorization.htm
+- HMAC token generation: https://documentation.n-able.com/passportal/userguide/Content/api/api_create_hmac.htm
 
 ## Endpoints
 
@@ -94,76 +94,76 @@ Links: [connect.mspbots.ai](https://connect.mspbots.ai) · [mspbots.ai](https://
 | POST   | `/mcp`    | MCP protocol entry point |
 | GET    | `/health` | Health check             |
 
-默认端口：**8080**（通过 `MCP_HTTP_PORT` 配置）。
+Default port: **8080** (configured via `MCP_HTTP_PORT`).
 
-## HEADER 授权参数说明
+## HEADER authorization parameters
 
-Gateway 模式（默认、生产、SOP 合规）下，每个 `/mcp` 请求必须携带以下 Header：
+In Gateway mode (default, production, SOP-compliant), every `/mcp` request must carry the following headers:
 
 ### `x-passportal-access-key`
 
-| 项目     | 说明                                                                        |
+| Item     | Description |
 |----------|-----------------------------------------------------------------------------|
-| 类型     | string                                                                      |
-| 是否必填 | 必填                                                                        |
-| 默认值   | 无                                                                          |
-| 枚举值   | 无                                                                          |
-| 字段描述 | Passportal Access Key（对应授权请求里的 `x-key`），在 Passportal 门户生成。 |
+| Type     | string |
+| Required | Yes |
+| Default  | None |
+| Allowed values | None |
+| Description | Passportal Access Key (corresponds to `x-key` in the authorization request), generated in the Passportal portal. |
 | Example  | `x-passportal-access-key: 11111111111111111111111111111111`                |
 
 ### `x-passportal-secret-key`
 
-| 项目     | 说明                                                                                                                   |
+| Item     | Description |
 |----------|-------------------------------------------------------------------------------------------------------------------------|
-| 类型     | string                                                                                                                  |
-| 是否必填 | 必填                                                                                                                    |
-| 默认值   | 无                                                                                                                     |
-| 枚举值   | 无                                                                                                                     |
-| 字段描述 | Passportal Secret Access Key。本服务在进程内用它对每次 token 交换请求做 HMAC-SHA256 签名（`x-hash`），从不持久化、不转发给 Passportal 之外的任何地方。 |
+| Type     | string |
+| Required | Yes |
+| Default  | None |
+| Allowed values | None |
+| Description | Passportal Secret Access Key. This service uses it in-process to HMAC-SHA256 sign each token exchange request (`x-hash`); it is never persisted and never forwarded anywhere other than Passportal. |
 | Example  | `x-passportal-secret-key: 22222222222222222222222222222222`                                                            |
 
 ### `x-passportal-base-url`
 
-| 项目     | 说明                                                                                     |
+| Item     | Description |
 |----------|------------------------------------------------------------------------------------------|
-| 类型     | string                                                                                   |
-| 是否必填 | 必填                                                                                     |
-| 默认值   | 无                                                                                       |
-| 枚举值   | 无                                                                                       |
-| 字段描述 | 客户 Passportal 实例的 Base URL（dashboard 地址的根，不含尾部 `/`）。例如 dashboard 为 `https://instance.passportalmsp.com//dashboard#/default`，则此处填 `https://instance.passportalmsp.com`。 |
+| Type     | string |
+| Required | Yes |
+| Default  | None |
+| Allowed values | None |
+| Description | Base URL of the customer's Passportal instance (the root of the dashboard address, without a trailing `/`). For example, if the dashboard is `https://instance.passportalmsp.com//dashboard#/default`, enter `https://instance.passportalmsp.com` here. |
 | Example  | `x-passportal-base-url: https://instance.passportalmsp.com`                              |
 
-> 缺少任一 Header 时，`/mcp` 请求返回 `401`，响应体的 `required_headers` 会列出所需的三个 Header 名。
+> If any header is missing, the `/mcp` request returns `401`, and `required_headers` in the response body lists the three required header names.
 
-### 内部授权流程（自动完成，调用方无需关心）
+### Internal authorization flow (automatic; callers do not need to care)
 
-本服务收到上述三个 Header 后，在真正调用 Documents API 之前，会自动：
+After receiving the three headers above, and before actually calling the Documents API, this service automatically:
 
-1. 生成一段随机明文 `content`，用 `Secret Access Key` 对其计算 `HMAC-SHA256` 签名得到 `x-hash`（hex 编码）。
-2. `POST {base_url}/api/v2/auth/client_token`，Header 带 `x-key`(=Access Key)、`x-hash`，body 带 `{ "scope": "docs_api", "content": "<同一段明文>" }`，换回 `access_token` 与过期时间 `expiry_time`。
-3. 用换到的 `access_token` 作为 `x-access-token` Header 调用真正的 Documents API（如 `GET /api/v2/documents`）。
-4. 按 `(base_url, access_key, secret_key)` 的指纹在进程内缓存该 `access_token`，直到临近 `expiry_time`（默认无返回时按 55 分钟兜底）才重新走一次上述交换——避免每次工具调用都重新签名换 token。
+1. Generates a random plaintext `content` and computes an `HMAC-SHA256` signature over it with the `Secret Access Key` to get `x-hash` (hex-encoded).
+2. `POST {base_url}/api/v2/auth/client_token`, with headers `x-key` (= Access Key) and `x-hash`, and body `{ "scope": "docs_api", "content": "<the same plaintext>" }`, and gets back `access_token` and the expiry time `expiry_time`.
+3. Uses the obtained `access_token` as the `x-access-token` header to call the actual Documents API (e.g. `GET /api/v2/documents`).
+4. Caches the `access_token` in-process keyed by the fingerprint of `(base_url, access_key, secret_key)`, and only repeats the exchange above when `expiry_time` is near (falling back to 55 minutes if none is returned), so that every tool call does not need to re-sign and re-exchange the token.
 
-调用方全程只需要提供 Access Key / Secret Access Key / base URL 这三项静态凭据，HMAC 计算、token 交换与续期均由本服务完成。
+Callers only need to provide the three static credentials (Access Key / Secret Access Key / base URL); HMAC computation, token exchange and renewal are all handled by this service.
 
 ## Tool List
 
 ### `passportal_list_documents`
 
-List documents from N-able Passportal —`GET <base_url>/api/v2/documents`。全部参数均为可选。
+List documents from N-able Passportal —`GET <base_url>/api/v2/documents`. All parameters are optional.
 
-| 参数             | 类型    | 必填 | 枚举值                                                                                                                                                          | 说明                                                        |
+| Parameter             | Type    | Required | Allowed values                                                                                                                                                          | Description                                                        |
 |------------------|---------|------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------|
-| `resultsPerPage` | integer | 否   | —                                                                                                                                                              | 每页返回的结果数（正整数）。                                |
-| `pageNum`        | integer | 否   | —                                                                                                                                                              | 页码 / 索引（正整数）。                                     |
-| `orderBy`        | string  | 否   | `label`, `id`                                                                                                                                                  | 排序字段。                                                  |
-| `orderDir`       | string  | 否   | `asc`, `desc`                                                                                                                                                  | 排序方向。                                                  |
-| `type`           | string  | 否   | `asset`, `active_directory`, `application`, `backup`, `email`, `file_sharing`, `contact`, `location`, `internet`, `lan`, `printing`, `remote_access`, `vendor`, `virtualization`, `voice`, `wireless`, `licencing`, `custom`, `ssl` | 模板类型过滤。                                              |
-| `templateUid`    | string  | 否   | —                                                                                                                                                              | 按具体模板过滤，接受 UID 或 ID（如 `tpl-101` 或 `101`）。   |
-| `clientId`       | integer | 否   | —                                                                                                                                                              | 客户标识过滤。                                              |
-| `searchTxt`      | string  | 否   | —                                                                                                                                                              | 基于文档属性的全文搜索。                                    |
+| `resultsPerPage` | integer | No   | —                                                                                                                                                              | Number of results returned per page (positive integer).                                |
+| `pageNum`        | integer | No   | —                                                                                                                                                              | Page number / index (positive integer).                                     |
+| `orderBy`        | string  | No   | `label`, `id`                                                                                                                                                  | Sort field.                                                  |
+| `orderDir`       | string  | No   | `asc`, `desc`                                                                                                                                                  | Sort direction.                                                  |
+| `type`           | string  | No   | `asset`, `active_directory`, `application`, `backup`, `email`, `file_sharing`, `contact`, `location`, `internet`, `lan`, `printing`, `remote_access`, `vendor`, `virtualization`, `voice`, `wireless`, `licencing`, `custom`, `ssl` | Filter by template type.                                              |
+| `templateUid`    | string  | No   | —                                                                                                                                                              | Filter by a specific template; accepts a UID or ID (e.g. `tpl-101` or `101`).   |
+| `clientId`       | integer | No   | —                                                                                                                                                              | Filter by customer identifier.                                              |
+| `searchTxt`      | string  | No   | —                                                                                                                                                              | Full-text search based on document attributes.                                    |
 
-响应为 Passportal 原始 JSON，结构大致为：
+The response is the raw Passportal JSON, with roughly the following structure:
 
 ```json
 {
@@ -190,40 +190,40 @@ List documents from N-able Passportal —`GET <base_url>/api/v2/documents`。全
 
 | Variable                       | Required      | Default                    | Description                                                                    |
 |---------------------------------|---------------|-----------------------------|--------------------------------------------------------------------------------|
-| `AUTH_MODE`                     | No            | `gateway`                  | `gateway`（每请求 Header，SOP 合规）或 `env`（共享凭据，仅本地开发）。          |
-| `PASSPORTAL_ACCESS_KEY_HEADER`   | No            | `x-passportal-access-key`  | gateway 模式下携带 Access Key 的 Header 名。                                    |
-| `PASSPORTAL_SECRET_KEY_HEADER`   | No            | `x-passportal-secret-key`  | gateway 模式下携带 Secret Access Key 的 Header 名。                             |
-| `PASSPORTAL_BASE_URL_HEADER`     | No            | `x-passportal-base-url`    | gateway 模式下携带实例 base URL 的 Header 名。                                  |
-| `PASSPORTAL_TOKEN_SCOPE`         | No            | `docs_api`                 | token 交换请求的 `scope`，由 Passportal Documents API 固定，一般无需修改。      |
-| `PASSPORTAL_ACCESS_KEY`          | env mode only | —                          | env 模式下使用的 Passportal Access Key。                                       |
-| `PASSPORTAL_SECRET_KEY`          | env mode only | —                          | env 模式下使用的 Passportal Secret Access Key。                                |
-| `PASSPORTAL_BASE_URL`            | env mode only | —                          | env 模式下的客户实例 base URL，如 `https://instance.passportalmsp.com`。        |
-| `MCP_TRANSPORT`                 | No            | `http`                     | 传输方式：`http` 或 `stdio`。                                                   |
-| `MCP_HTTP_PORT`                  | No            | `8080`                     | HTTP 监听端口。                                                                |
-| `MCP_HTTP_HOST`                  | No            | `0.0.0.0`                  | HTTP 监听地址。                                                                |
+| `AUTH_MODE`                     | No            | `gateway`                  | `gateway` (per-request headers, SOP-compliant) or `env` (shared credentials, local development only).          |
+| `PASSPORTAL_ACCESS_KEY_HEADER`   | No            | `x-passportal-access-key`  | Header name carrying the Access Key in gateway mode.                                    |
+| `PASSPORTAL_SECRET_KEY_HEADER`   | No            | `x-passportal-secret-key`  | Header name carrying the Secret Access Key in gateway mode.                             |
+| `PASSPORTAL_BASE_URL_HEADER`     | No            | `x-passportal-base-url`    | Header name carrying the instance base URL in gateway mode.                                  |
+| `PASSPORTAL_TOKEN_SCOPE`         | No            | `docs_api`                 | `scope` of the token exchange request, fixed by the Passportal Documents API; usually no need to change.      |
+| `PASSPORTAL_ACCESS_KEY`          | env mode only | —                          | Passportal Access Key used in env mode.                                       |
+| `PASSPORTAL_SECRET_KEY`          | env mode only | —                          | Passportal Secret Access Key used in env mode.                                |
+| `PASSPORTAL_BASE_URL`            | env mode only | —                          | Customer instance base URL in env mode, e.g. `https://instance.passportalmsp.com`.        |
+| `MCP_TRANSPORT`                 | No            | `http`                     | Transport: `http` or `stdio`.                                                   |
+| `MCP_HTTP_PORT`                  | No            | `8080`                     | HTTP listen port.                                                                |
+| `MCP_HTTP_HOST`                  | No            | `0.0.0.0`                  | HTTP listen address.                                                                |
 
-**`env` 模式**（仅本地开发，**非生产 SOP 合规**）：设置 `AUTH_MODE=env`、`PASSPORTAL_ACCESS_KEY`、`PASSPORTAL_SECRET_KEY`、`PASSPORTAL_BASE_URL`，所有请求共享同一凭据，切勿用于生产 / 多租户。
+**`env` mode** (local development only, **not production SOP-compliant**): set `AUTH_MODE=env`, `PASSPORTAL_ACCESS_KEY`, `PASSPORTAL_SECRET_KEY` and `PASSPORTAL_BASE_URL`; all requests share the same credentials, so never use it in production / multi-tenant setups.
 
 ## Quick Start
 
-### HTTP server (gateway mode — 默认，SOP 合规)
+### HTTP server (gateway mode — default, SOP-compliant)
 
 ```bash
 uv sync
 uv run nable-passportal-mcp
-# 每请求通过 x-passportal-access-key + x-passportal-secret-key + x-passportal-base-url
-# Header 传入凭据与实例地址；本服务内部自动完成 HMAC 签名与 token 交换/续期
+# Credentials and the instance address are passed per request via the x-passportal-access-key + x-passportal-secret-key + x-passportal-base-url
+# headers; this service handles HMAC signing and token exchange/renewal internally
 ```
 
-### HTTP server (env mode — 仅本地开发)
+### HTTP server (env mode — local development only)
 
 ```bash
 cp .env.example .env
-# 编辑 .env：AUTH_MODE=env、PASSPORTAL_ACCESS_KEY=...、PASSPORTAL_SECRET_KEY=...、
+# Edit .env: AUTH_MODE=env, PASSPORTAL_ACCESS_KEY=..., PASSPORTAL_SECRET_KEY=...,
 #           PASSPORTAL_BASE_URL=https://<instance>.passportalmsp.com
 uv sync
 uv run nable-passportal-mcp
-# 服务启动于 http://0.0.0.0:8080
+# Service starts at http://0.0.0.0:8080
 ```
 
 ### Docker
@@ -240,13 +240,13 @@ docker compose up --build
 curl http://localhost:8080/health
 ```
 
-预期响应：
+Expected response:
 
 ```json
 {"status": "ok", "transport": "http", "auth_mode": "gateway"}
 ```
 
-### Initialize（MCP 握手）
+### Initialize (MCP handshake)
 
 ```bash
 curl -X POST http://localhost:8080/mcp \
@@ -305,12 +305,12 @@ curl -X POST http://localhost:8080/mcp \
   }'
 ```
 
-第一次调用会先触发一次内部 HMAC token 交换（略增延迟），后续约 55 分钟内的调用复用缓存的 access token。
+The first call triggers an internal HMAC token exchange (slightly more latency); subsequent calls within about 55 minutes reuse the cached access token.
 
 ## Security
 
-- 每请求的 Access Key / Secret Access Key / base URL 存放于 `contextvars.ContextVar`，请求结束后立即 reset，绝不跨租户串号。
-- 换来的短期 access token（约 55 分钟有效期）按 `(base_url, access_key, secret_key)` 指纹在进程内缓存，纯为避免每次工具调用都重新做一次 HMAC 签名 + 网络往返；缓存只存派生出的短期 token，不存 Secret Access Key 本身，也不落盘、不跨进程持久化。
-- Secret Access Key 只在进程内用于计算 `x-hash`（`auth.py::compute_x_hash`），从不被记录到日志，也不会转发给 Passportal 之外的任何地方。
-- 容器以非 root 用户运行。
-- 切勿提交真实 Access Key / Secret Access Key —— `.gitignore` 已排除 `.env`。
+- Each request's Access Key / Secret Access Key / base URL is stored in a `contextvars.ContextVar` and reset immediately after the request ends, so it never leaks across tenants.
+- The obtained short-lived access token (valid for about 55 minutes) is cached in-process keyed by the `(base_url, access_key, secret_key)` fingerprint, purely to avoid redoing an HMAC signature + network round trip for every tool call; the cache holds only the derived short-lived token, not the Secret Access Key itself, and it is never written to disk or persisted across processes.
+- The Secret Access Key is only used in-process to compute `x-hash` (`auth.py::compute_x_hash`); it is never logged and never forwarded anywhere other than Passportal.
+- The container runs as a non-root user.
+- Never commit real Access Key / Secret Access Key values — `.gitignore` already excludes `.env`.
