@@ -70,9 +70,11 @@ class GeneratedClient:
     def __init__(self, provider) -> None:
         self._provider = provider
 
-    async def request(self, method: str, path: str, *, params=None, json_body=None, headers=None, **_unused: Any) -> Any:
+    async def request(self, method: str, path: str, *, params=None, json_body=None, headers=None, side_effect: bool = False,
+                      strict_write: bool = False, plain_secret: bool = False, **_unused: Any) -> Any:
         if not path.startswith("/"):
             raise PassportalError(400, "Invalid path")
+        write = method.upper() != "GET" or side_effect
         client = self._provider
         if not isinstance(client, PassportalClient):
             try:
@@ -81,7 +83,7 @@ class GeneratedClient:
                 raise PassportalError(getattr(exc, "status_code", None) or 401, "Passportal authentication failed") from exc
         if client is None:
             raise PassportalError(401, "No Passportal credentials configured")
-        async with httpx.AsyncClient(timeout=30.0) as http:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as http:
             resp = await http.request(
                 method,
                 f"{client._base_url}{path}",  # noqa: SLF001 - same package
@@ -89,10 +91,18 @@ class GeneratedClient:
                 params=client._clean_params(params),  # noqa: SLF001
                 json=json_body,
             )
+        if write and 300 <= resp.status_code < 400:  # a redirect is never followed and never a confirmation
+            raise PassportalError(resp.status_code, "Unexpected redirect")
+        if plain_secret and resp.status_code >= 500:  # an error body of a secret-returning tool may echo the secret
+            raise PassportalError(resp.status_code, "request refused or failed (details withheld)")
         client._raise_for_status(resp)  # noqa: SLF001
-        if resp.status_code == 204 or not resp.content:
+        if resp.status_code == 204:
+            return {"no_content": True} if write else None
+        if not resp.content:
             return None
         try:
             return resp.json()
         except ValueError:
+            if plain_secret:  # never echo a body that may hold the secret
+                raise PassportalError(502, "non-JSON answer (details withheld)")
             return {"raw_response": resp.text[:2000]}

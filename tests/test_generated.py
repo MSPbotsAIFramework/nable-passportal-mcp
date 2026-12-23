@@ -118,8 +118,6 @@ def _args(op):
     a = {p["py"]: _val(p) for p in op["params"]}
     if op["body"]:
         a["body"] = _body(op)
-    if op["cls"] in ("write", "high_risk"):
-        a["confirm"] = True
     return a
 
 
@@ -226,10 +224,7 @@ async def test_gating_and_meta(name):
         route = mock.route().mock(return_value=httpx.Response(200, json={}))
         assert "unauthorized" in _text(await app.call_tool(name, _args(op)))
         app2 = _app(grant=lambda n: n == name)
-        if op["cls"] in ("write", "high_risk"):
-            a = _args(op)
-            a["confirm"] = False
-            assert "invalid_argument" in _text(await app2.call_tool(name, a))
+        assert "confirm" not in (await _get_tool(app2, name)).parameters.get("properties", {})
         # grant for a different tool must not unlock this one
         app3 = _app(grant=lambda n: n != name)
         assert "unauthorized" in _text(await app3.call_tool(name, _args(op)))
@@ -247,7 +242,10 @@ async def test_error_envelope(name):
                 return_value=httpx.Response(status, json={"message": "boom"}))
             data = json.loads(_text(await app.call_tool(name, _args(op))))
         assert data["error"]["code"] == code and data["error"]["http_status"] == status
-        assert data["error"]["retryable"] is (status != 404 and (op["method"] == "GET" or False) and op["cls"] not in ("write", "high_risk"))
+        if op["cls"] in ("write", "high_risk"):  # a change is retryable only when it was not carried out (429)
+            assert data["error"]["retryable"] is (status == 429)
+        else:
+            assert data["error"]["retryable"] is (status != 404)
 
 
 @pytest.mark.asyncio
@@ -291,7 +289,7 @@ def test_slim_caps():
 
 @pytest.mark.asyncio
 async def test_path_param_injection_rejected():
-    cand = [(o, p) for o in OPS if o["cls"] == "read" for p in o["params"]
+    cand = [(o, p) for o in OPS if o["cls"] in ("read", "restricted_read") for p in o["params"]
             if p["loc"] == "path" and p["type"] == "string" and not p.get("enum")]
     if not cand:
         pytest.skip("no string path parameters")

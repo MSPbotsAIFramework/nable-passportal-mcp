@@ -25,8 +25,8 @@ ENTRY_MODULE, ENTRY_NAME = entry, "create_mcp_server"
 ENTRY_RUN = entry.main
 
 OPEN = {explicit.HEADER: "1"}
-READS = [op for op in OPS if op["cls"] == "read"]
-NOT_SERVED = [op for op in OPS if op["cls"] in ("write", "high_risk", "restricted_read")]
+SERVED = list(OPS)  # every class is served, behind the header
+READS = [op for op in OPS if op["cls"] in ("read", "restricted_read") and op["method"] == "GET"]
 
 
 def _val(p):
@@ -37,22 +37,15 @@ def _val(p):
     return {"string": "v1", "integer": 7, "number": 1.5, "boolean": True, "object": {"k": "v"}}.get(p["type"], "v1")
 
 
-def _args(op, confirm=False):
+def _args(op):
     a = {p["py"]: _val(p) for p in op["params"] if p.get("req")}
     if op.get("body") and op["body"].get("req"):
         a["body"] = "<x/>" if op["body"]["kind"] == "text" else {"k": "v"}
-    if confirm:
-        a["confirm"] = True
     return a
 
 
 def _simple_read():
-    if not READS:
-        pytest.skip("no read operation is served by this vendor (all reads are restricted_read)")
-    for op in READS:
-        if op["method"] == "GET":
-            return op
-    return READS[0]
+    return next(op for op in READS if not op["params"] or all(p["loc"] != "header" for p in op["params"]))
 
 
 def _decode(r):
@@ -106,18 +99,18 @@ def test_the_list_without_the_header_is_what_it_was_before(rpc):
     assert not rpc.sent
 
 
-def test_the_header_adds_only_the_read_tools_and_marks_them(rpc):
+def test_the_header_adds_every_new_tool_and_marks_it(rpc):
     before = tools(rpc("tools/list"))
     after = tools(rpc("tools/list", headers=OPEN))
     new = set(after) - set(before)
-    assert new == {op["name"] for op in READS}
+    assert new == {op["name"] for op in SERVED}
     assert all(after[n]["_meta"][explicit.MARK] is True for n in new)
     assert {n: after[n] for n in before} == before  # tools in use are listed exactly as before
     assert tools(rpc("tools/list")) == before  # nothing sticks between requests
 
 
 def test_a_new_tool_is_refused_without_the_header_and_nothing_reaches_the_vendor(rpc):
-    for op in READS[:5] + [op for op in NOT_SERVED[:5]]:
+    for op in SERVED:
         res = rpc("tools/call", {"name": op["name"], "arguments": _args(op)})
         assert res["isError"] and "Unknown tool" in res["content"][0]["text"]
     assert not rpc.sent
@@ -130,13 +123,14 @@ def test_a_new_tool_runs_with_the_header(rpc):
     assert rpc.sent and rpc.sent[-1].method == op["method"]  # the vendor request was made (after a login call, where the vendor has one)
 
 
-def test_the_header_does_not_open_writes_high_risk_or_restricted_reads(rpc):
+def test_every_class_runs_with_the_header_and_has_no_confirm(rpc):
     listed = tools(rpc("tools/list", headers=OPEN))
-    assert not ({op["name"] for op in NOT_SERVED} & set(listed))
-    for op in NOT_SERVED:
-        res = rpc("tools/call", {"name": op["name"], "arguments": _args(op, confirm=True)}, OPEN)
-        assert res["isError"], op["name"]
-    assert not rpc.sent
+    for op in SERVED:
+        assert "confirm" not in listed[op["name"]]["inputSchema"].get("properties", {}), op["name"]
+        n = len(rpc.sent)
+        res = rpc("tools/call", {"name": op["name"], "arguments": _args(op)}, OPEN)
+        assert "Unknown tool" not in json.dumps(res), op["name"]
+        assert len(rpc.sent) > n, op["name"]  # the vendor request was made
 
 
 def test_the_production_entry_passes_the_gate(monkeypatch):
