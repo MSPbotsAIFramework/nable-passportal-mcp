@@ -57,3 +57,52 @@ class PassportalClient:
             except Exception:
                 detail = resp.text
             raise PassportalError(resp.status_code, str(detail))
+
+
+class GeneratedClient:
+    """Adapter for spec-generated tools (tools/generated.py): one generic request.
+
+    `provider` is a PassportalClient or an async callable returning one (or None when no
+    credentials are configured). Every request is sent exactly once (no retries), so a
+    write can never run twice.
+    """
+
+    def __init__(self, provider) -> None:
+        self._provider = provider
+
+    async def request(self, method: str, path: str, *, params=None, json_body=None, headers=None, side_effect: bool = False,
+                      strict_write: bool = False, plain_secret: bool = False, **_unused: Any) -> Any:
+        if not path.startswith("/"):
+            raise PassportalError(400, "Invalid path")
+        write = method.upper() != "GET" or side_effect
+        client = self._provider
+        if not isinstance(client, PassportalClient):
+            try:
+                client = await self._provider()
+            except Exception as exc:  # token exchange failure (bad key / unreachable instance)
+                raise PassportalError(getattr(exc, "status_code", None) or 401, "Passportal authentication failed") from exc
+        if client is None:
+            raise PassportalError(401, "No Passportal credentials configured")
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as http:
+            resp = await http.request(
+                method,
+                f"{client._base_url}{path}",  # noqa: SLF001 - same package
+                headers={**client._headers(), **(headers or {})},  # noqa: SLF001
+                params=client._clean_params(params),  # noqa: SLF001
+                json=json_body,
+            )
+        if write and 300 <= resp.status_code < 400:  # a redirect is never followed and never a confirmation
+            raise PassportalError(resp.status_code, "Unexpected redirect")
+        if plain_secret and resp.status_code >= 500:  # an error body of a secret-returning tool may echo the secret
+            raise PassportalError(resp.status_code, "request refused or failed (details withheld)")
+        client._raise_for_status(resp)  # noqa: SLF001
+        if resp.status_code == 204:
+            return {"no_content": True} if write else None
+        if not resp.content:
+            return None
+        try:
+            return resp.json()
+        except ValueError:
+            if plain_secret:  # never echo a body that may hold the secret
+                raise PassportalError(502, "non-JSON answer (details withheld)")
+            return {"raw_response": resp.text[:2000]}
