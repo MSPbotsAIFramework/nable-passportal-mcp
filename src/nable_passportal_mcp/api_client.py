@@ -57,3 +57,42 @@ class PassportalClient:
             except Exception:
                 detail = resp.text
             raise PassportalError(resp.status_code, str(detail))
+
+
+class GeneratedClient:
+    """Adapter for spec-generated tools (tools/generated.py): one generic request.
+
+    `provider` is a PassportalClient or an async callable returning one (or None when no
+    credentials are configured). Every request is sent exactly once (no retries), so a
+    write can never run twice.
+    """
+
+    def __init__(self, provider) -> None:
+        self._provider = provider
+
+    async def request(self, method: str, path: str, *, params=None, json_body=None, headers=None, **_unused: Any) -> Any:
+        if not path.startswith("/"):
+            raise PassportalError(400, "Invalid path")
+        client = self._provider
+        if not isinstance(client, PassportalClient):
+            try:
+                client = await self._provider()
+            except Exception as exc:  # token exchange failure (bad key / unreachable instance)
+                raise PassportalError(getattr(exc, "status_code", None) or 401, "Passportal authentication failed") from exc
+        if client is None:
+            raise PassportalError(401, "No Passportal credentials configured")
+        async with httpx.AsyncClient(timeout=30.0) as http:
+            resp = await http.request(
+                method,
+                f"{client._base_url}{path}",  # noqa: SLF001 - same package
+                headers={**client._headers(), **(headers or {})},  # noqa: SLF001
+                params=client._clean_params(params),  # noqa: SLF001
+                json=json_body,
+            )
+        client._raise_for_status(resp)  # noqa: SLF001
+        if resp.status_code == 204 or not resp.content:
+            return None
+        try:
+            return resp.json()
+        except ValueError:
+            return {"raw_response": resp.text[:2000]}
